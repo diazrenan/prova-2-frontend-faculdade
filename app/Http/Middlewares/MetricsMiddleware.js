@@ -1,9 +1,18 @@
-import { recordHttpRequest } from '../../Services/MetricsService.js';
+import { recordHttpRequest, recordHttpDuration } from '../../Services/MetricsService.js';
 
 const MetricsMiddleware = (request, response, next) => {
+  const startAt = process.hrtime.bigint();
+
   response.on('finish', () => {
+    const durationNs = process.hrtime.bigint() - startAt;
+    const durationSeconds = Number(durationNs) / 1e9;
+
     const route = request.route?.path ?? request.path;
-    recordHttpRequest(request.method, route, response.statusCode);
+    const { method } = request;
+    const { statusCode } = response;
+
+    recordHttpRequest(method, route, statusCode);
+    recordHttpDuration(method, route, statusCode, durationSeconds);
   });
 
   next();

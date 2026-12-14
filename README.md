@@ -61,7 +61,7 @@ docker compose run --rm nodecommand-container reindex
 
 | Serviço | URL |
 |---|---|
-| **Aplicação (frontend + API)** | http://localhost:8080/login.html |
+| **Aplicação (frontend + API)** | http://localhost:8081/login.html |
 | **Grafana** | http://localhost:3003 (admin / admin) |
 | **RabbitMQ Management** | http://localhost:15672 (guest / guest) |
 | **MCP Server** | http://localhost:3002 |
@@ -77,6 +77,8 @@ docker compose run --rm nodecommand-container reindex
 ---
 
 ## 3. Provas de Funcionamento dos Servidores
+
+> **Como preencher este README:** após rodar `docker compose up -d --build` e executar os comandos abaixo, substitua cada bloco `# Cole aqui...` pela saída real do terminal e adicione os prints nos caminhos indicados (`docs/*.png`).
 
 ### 3.1 Logs dos Dois Workers (`save-message` e `sync-elastic`)
 
@@ -111,23 +113,60 @@ Duas abas abertas no mesmo navegador com usuários distintos na mesma sala de cu
 
 ### 3.3 Servidor MCP (`tools/list` e `tools/call`)
 
-**Listar tools disponíveis:**
+O servidor MCP usa o protocolo **Streamable HTTP** (MCP SDK 1.32.x), que é **stateful**: cada sessão começa com uma chamada `initialize` que retorna um `mcp-session-id` no cabeçalho, usado nas chamadas seguintes.
+
+**Passo 1 — Inicializar sessão e capturar o `mcp-session-id`:**
 
 ```bash
-curl -s http://localhost:3002 \
+# Linux/macOS
+SESSION=$(curl -si http://localhost:3002/mcp \
   -H "Content-Type: application/json" \
+  -d '{
+    "jsonrpc":"2.0","id":0,"method":"initialize",
+    "params":{
+      "protocolVersion":"2024-11-05",
+      "clientInfo":{"name":"curl-test","version":"1.0"},
+      "capabilities":{}
+    }
+  }' | grep -i "mcp-session-id" | awk '{print $2}' | tr -d '\r')
+
+echo "Session ID: $SESSION"
+```
+
+```powershell
+# Windows PowerShell
+$resp = Invoke-WebRequest -Uri "http://localhost:3002/mcp" `
+  -Method POST `
+  -ContentType "application/json" `
+  -Body '{"jsonrpc":"2.0","id":0,"method":"initialize","params":{"protocolVersion":"2024-11-05","clientInfo":{"name":"curl-test","version":"1.0"},"capabilities":{}}}'
+
+$SESSION = $resp.Headers["mcp-session-id"]
+Write-Host "Session ID: $SESSION"
+```
+
+```json
+// Cole aqui a resposta JSON do initialize (deve conter serverInfo e capabilities)
+```
+
+**Passo 2 — Listar tools disponíveis:**
+
+```bash
+curl -s http://localhost:3002/mcp \
+  -H "Content-Type: application/json" \
+  -H "mcp-session-id: $SESSION" \
   -d '{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}'
 ```
 
 ```json
-// Cole aqui a resposta de tools/list
+// Cole aqui a resposta de tools/list (deve listar buscar_usuarios, listar_cursos, ultimas_mensagens_da_sala)
 ```
 
-**Chamar `buscar_usuarios`:**
+**Passo 3 — Chamar `buscar_usuarios`:**
 
 ```bash
-curl -s http://localhost:3002 \
+curl -s http://localhost:3002/mcp \
   -H "Content-Type: application/json" \
+  -H "mcp-session-id: $SESSION" \
   -d '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"buscar_usuarios","arguments":{"query":"aluno"}}}'
 ```
 
@@ -135,11 +174,12 @@ curl -s http://localhost:3002 \
 // Cole aqui a resposta de tools/call buscar_usuarios
 ```
 
-**Chamar `listar_cursos`:**
+**Passo 4 — Chamar `listar_cursos`:**
 
 ```bash
-curl -s http://localhost:3002 \
+curl -s http://localhost:3002/mcp \
   -H "Content-Type: application/json" \
+  -H "mcp-session-id: $SESSION" \
   -d '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"listar_cursos","arguments":{}}}'
 ```
 
@@ -147,11 +187,12 @@ curl -s http://localhost:3002 \
 // Cole aqui a resposta de tools/call listar_cursos
 ```
 
-**Chamar `ultimas_mensagens_da_sala`:**
+**Passo 5 — Chamar `ultimas_mensagens_da_sala`:**
 
 ```bash
-curl -s http://localhost:3002 \
+curl -s http://localhost:3002/mcp \
   -H "Content-Type: application/json" \
+  -H "mcp-session-id: $SESSION" \
   -d '{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"ultimas_mensagens_da_sala","arguments":{"courseId":1}}}'
 ```
 
@@ -217,3 +258,112 @@ docker compose exec nodeweb-container sh -c "nc -zv postgres-container 5432 && e
 ```text
 # Cole aqui a saída mostrando "postgres-container (5432) open" / CONEXÃO OK
 ```
+
+---
+
+## 4. QA — Testes de Rede (Seção 7.1)
+
+Estes testes provam que o isolamento de rede está correto: dados inacessíveis pelo host, nginx sem rota para o banco, e nodeweb com acesso pleno.
+
+### 4.1 Inspecionar as redes Docker
+
+**`edge-network` — deve listar apenas: nginx, nodeweb, nodewebsocket, nodemcp, grafana**
+
+```bash
+docker network inspect prova-2-frontend-faculdade_edge-network
+```
+
+```json
+// Cole aqui a saída (campo "Containers" deve mostrar apenas os 5 containers acima)
+```
+
+**`data-network` — deve listar todos os containers Node + todos os datastores + prometheus**
+
+```bash
+docker network inspect prova-2-frontend-faculdade_data-network
+```
+
+```json
+// Cole aqui a saída (campo "Containers" deve incluir nodeweb, nodewebsocket, nodemcp,
+// os dois workers, postgres, rabbitmq, elasticsearch, redis e prometheus)
+```
+
+### 4.2 Porta 5432 inacessível a partir do host
+
+O Postgres não publica porta alguma — a conexão do host deve ser recusada.
+
+```bash
+# Linux/macOS
+nc -zv localhost 5432
+```
+
+```powershell
+# Windows PowerShell
+Test-NetConnection -ComputerName localhost -Port 5432
+```
+
+```text
+# Cole aqui a saída mostrando:
+# Linux/macOS: "Connection refused" ou "nc: connect to localhost port 5432 (tcp) failed"
+# Windows:     "TcpTestSucceeded : False"
+```
+
+### 4.3 `nginx-container` (edge-only) não alcança o Postgres
+
+```bash
+docker compose exec nginx-container sh -c "nc -zv postgres-container 5432 2>&1 || echo 'BLOQUEADO'"
+```
+
+```text
+# Cole aqui a saída mostrando falha de resolução de nome ou conexão recusada:
+# Exemplo: "nc: getaddrinfo for host "postgres-container" port 5432: Name or service not known"
+# seguido de: BLOQUEADO
+```
+
+### 4.4 `nodeweb-container` (edge + data) alcança o Postgres com sucesso
+
+```bash
+docker compose exec nodeweb-container sh -c "nc -zv postgres-container 5432 && echo 'CONEXÃO OK'"
+```
+
+```text
+# Cole aqui a saída mostrando:
+# "postgres-container (172.x.x.x:5432) open"
+# CONEXÃO OK
+```
+
+---
+
+## 5. Observabilidade — Prometheus + Grafana
+
+### Métricas coletadas (`GET /metrics`)
+
+| Métrica | Tipo | Labels | Descrição |
+|---|---|---|---|
+| `http_requests_total` | Counter | `method`, `route`, `status` | Total de requisições HTTP |
+| `http_request_duration_seconds` | Histogram | `method`, `route`, `status` | Duração em segundos (p50, p95, p99) |
+| `cache_hits_total` | Counter | — | Acertos no cache Redis |
+| `cache_misses_total` | Counter | — | Faltas no cache Redis |
+| `jobs_dispatched_total` | Counter | `queue` | Jobs publicados no RabbitMQ |
+| _(padrão Node.js)_ | Vários | — | CPU, memória, GC, event loop (`collectDefaultMetrics`) |
+
+### Painéis do dashboard `API Dashboard — Prova 2`
+
+| # | Painel | Query PromQL principal |
+|---|---|---|
+| 1 | Requisições/s por rota | `sum by (route, method) (rate(http_requests_total[1m]))` |
+| 2 | Taxa de erros 4xx | `sum by (route) (rate(http_requests_total{status=~"4.."}[1m]))` |
+| 3 | Taxa de erros 5xx | `sum by (route) (rate(http_requests_total{status=~"5.."}[1m]))` |
+| 4 | Cache hit vs miss | `rate(cache_hits_total[1m])` / `rate(cache_misses_total[1m])` |
+| 5 | Cache Hit Rate (%) | `100 * hits / (hits + misses)` |
+| 6 | Latência p95 por rota | `histogram_quantile(0.95, sum by (route,le) (rate(http_request_duration_seconds_bucket[1m])))` |
+
+**Print do Grafana com tráfego real:**
+
+![Painel Grafana com métricas ao vivo](docs/grafana-trafego.png)
+
+---
+
+## 6. Arquitetura
+
+Ver [docs/arquitetura.md](./docs/arquitetura.md) para o diagrama completo com containers, redes, volumes, portas e fluxo de mensagens de chat.
