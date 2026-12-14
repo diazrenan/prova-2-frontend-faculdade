@@ -11,7 +11,7 @@ const toggleCourse = async (courseId: number, isEnrolled: boolean): Promise<void
     await clientApi.delete(`/me/courses/${courseId}`);
     return;
   }
-  await clientApi.post(`/me/courses/${courseId}`, {});
+  await clientApi.post('/me/courses', { courseId });
 };
 
 const EnrollmentsPage = () => {
