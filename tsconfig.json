@@ -19,11 +19,10 @@
     "resolveJsonModule": true,
     "isolatedModules": true,
     "outDir": "./dist",
-    "baseUrl": ".",
     "paths": {
-      "@/*": ["resources/js/*"],
-      "@app/*": ["app/*"],
-      "@utils/*": ["utils/*"]
+      "@/*": ["./resources/js/*"],
+      "@app/*": ["./app/*"],
+      "@utils/*": ["./utils/*"]
     }
   },
   "include": [
