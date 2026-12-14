@@ -1,4 +1,4 @@
-import amqplib from 'amqplib';
+﻿import amqplib from 'amqplib';
 import { recordJobDispatched } from './MetricsService.js';
 
 let channel = null;
@@ -29,4 +29,20 @@ const publishToQueue = async (queueName, payload) => {
   recordJobDispatched(queueName);
 };
 
-export { publishToQueue };
+/**
+ * Publishes a JSON payload to a fanout exchange.
+ * @param {string} exchangeName
+ * @param {string} eventName
+ * @param {unknown} data
+ */
+const publishToExchange = async (exchangeName, eventName, data) => {
+  const ch = await getChannel();
+  await ch.assertExchange(exchangeName, 'fanout', { durable: true });
+  ch.publish(
+    exchangeName,
+    '',
+    Buffer.from(JSON.stringify({ eventName, data }))
+  );
+};
+
+export { publishToQueue, publishToExchange };

@@ -1,4 +1,5 @@
-import { Client } from '@elastic/elasticsearch';
+﻿import { Client } from '@elastic/elasticsearch';
+import { User } from '../Models/index.js';
 
 const client = new Client({ node: process.env.ELASTICSEARCH_URL });
 
@@ -33,4 +34,29 @@ const searchUsers = async (query, page = 1, limit = 10) => {
   return { page, limit, total, next, data };
 };
 
-export { searchUsers };
+/**
+ * Fetches a user from Postgres and indexes it in Elasticsearch.
+ * @param {number} userId
+ */
+const indexUser = async (userId) => {
+  const user = await User.findByPk(userId);
+  if (!user) return;
+
+  const doc = { id: user.id, name: user.name, email: user.email };
+
+  await client.index({
+    index: 'users',
+    id: String(userId),
+    document: doc,
+  });
+};
+
+/**
+ * Removes a user document from Elasticsearch.
+ * @param {number} userId
+ */
+const deleteUser = async (userId) => {
+  await client.delete({ index: 'users', id: String(userId) });
+};
+
+export { searchUsers, indexUser, deleteUser };
