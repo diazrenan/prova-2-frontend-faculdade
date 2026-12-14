@@ -1,0 +1,134 @@
+networks:
+  edge-network:
+    driver: bridge
+  data-network:
+    driver: bridge
+
+volumes:
+  public-volume:
+  storage-volume:
+  postgres-data:
+  rabbitmq-data:
+  elasticsearch-data:
+  prometheus-data:
+  grafana-data:
+
+services:
+
+  nodevitecompiler-container:
+    build: ./docker/node
+    command: npx vite build --watch
+    volumes:
+      - .:/app
+      - /app/node_modules
+      - public-volume:/app/public
+
+  nginx-container:
+    image: nginx:alpine
+    ports:
+      - "8080:80"
+    volumes:
+      - public-volume:/var/www/public:ro
+      - ./docker/nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
+    networks:
+      - edge-network
+
+  nodeweb-container:
+    build: ./docker/node
+    command: node _web.js
+    volumes:
+      - storage-volume:/app/storage
+    networks:
+      - edge-network
+      - data-network
+
+  nodewebsocket-container:
+    build: ./docker/node
+    command: node _websocket.js --exchange=notifications
+    networks:
+      - edge-network
+      - data-network
+
+  nodeworkersavemessage-container:
+    build: ./docker/node
+    command: node _worker.js --queue=save-message
+    networks:
+      - data-network
+
+  nodeworkersyncelastic-container:
+    build: ./docker/node
+    command: node _worker.js --queue=sync-elastic
+    networks:
+      - data-network
+
+  nodemcp-container:
+    build: ./docker/node
+    command: node _mcp.js
+    ports:
+      - "3002:3002"
+    networks:
+      - edge-network
+      - data-network
+
+  nodecommand-container:
+    build: ./docker/node
+    entrypoint: ["node", "_command.js"]
+    profiles:
+      - cli
+    networks:
+      - data-network
+
+  postgres-container:
+    image: postgres:16
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    networks:
+      - data-network
+
+  rabbitmq-container:
+    image: rabbitmq:4-management-alpine
+    ports:
+      - "15672:15672"
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq
+    networks:
+      - data-network
+
+  elasticsearch-container:
+    image: docker.elastic.co/elasticsearch/elasticsearch:8.17.0
+    environment:
+      - discovery.type=single-node
+      - xpack.security.enabled=false
+      - ES_JAVA_OPTS=-Xms512m -Xmx512m
+    volumes:
+      - elasticsearch-data:/usr/share/elasticsearch/data
+    networks:
+      - data-network
+
+  redis-container:
+    image: redis:7-alpine
+    networks:
+      - data-network
+
+  prometheus-container:
+    image: prom/prometheus:latest
+    volumes:
+      - ./docker/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+    networks:
+      - data-network
+
+  grafana-container:
+    image: grafana/grafana:latest
+    ports:
+      - "3003:3000"
+    volumes:
+      - grafana-data:/var/lib/grafana
+      - ./docker/grafana/provisioning:/etc/grafana/provisioning:ro
+    networks:
+      - edge-network
+      - data-network
