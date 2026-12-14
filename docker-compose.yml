@@ -16,11 +16,12 @@ volumes:
 services:
 
   nodevitecompiler-container:
-    build: ./docker/node
+    build:
+      context: .
+      dockerfile: docker/node/Dockerfile
     command: npx vite build --watch
+    env_file: .env
     volumes:
-      - .:/app
-      - /app/node_modules
       - public-volume:/app/public
 
   nginx-container:
@@ -34,8 +35,11 @@ services:
       - edge-network
 
   nodeweb-container:
-    build: ./docker/node
+    build:
+      context: .
+      dockerfile: docker/node/Dockerfile
     command: node _web.js
+    env_file: .env
     volumes:
       - storage-volume:/app/storage
     networks:
@@ -43,27 +47,39 @@ services:
       - data-network
 
   nodewebsocket-container:
-    build: ./docker/node
+    build:
+      context: .
+      dockerfile: docker/node/Dockerfile
     command: node _websocket.js --exchange=notifications
+    env_file: .env
     networks:
       - edge-network
       - data-network
 
   nodeworkersavemessage-container:
-    build: ./docker/node
+    build:
+      context: .
+      dockerfile: docker/node/Dockerfile
     command: node _worker.js --queue=save-message
+    env_file: .env
     networks:
       - data-network
 
   nodeworkersyncelastic-container:
-    build: ./docker/node
+    build:
+      context: .
+      dockerfile: docker/node/Dockerfile
     command: node _worker.js --queue=sync-elastic
+    env_file: .env
     networks:
       - data-network
 
   nodemcp-container:
-    build: ./docker/node
+    build:
+      context: .
+      dockerfile: docker/node/Dockerfile
     command: node _mcp.js
+    env_file: .env
     ports:
       - "3002:3002"
     networks:
@@ -71,8 +87,11 @@ services:
       - data-network
 
   nodecommand-container:
-    build: ./docker/node
+    build:
+      context: .
+      dockerfile: docker/node/Dockerfile
     entrypoint: ["node", "_command.js"]
+    env_file: .env
     profiles:
       - cli
     networks:
@@ -80,8 +99,9 @@ services:
 
   postgres-container:
     image: postgres:16
+    env_file: .env
     volumes:
-      - postgres-data:/var/lib/postgresql/data
+      - postgres-data:/var/lib/postgresql
     environment:
       POSTGRES_DB: ${POSTGRES_DB}
       POSTGRES_USER: ${POSTGRES_USER}
