@@ -67,7 +67,8 @@ app.get('/metrics',              MetricsController.index);
 // ── Error handler global ──────────────────────────────────────────────────────
 app.use((err, _request, response, _next) => {
   const status = err.status ?? 500;
-  response.status(status).json({ error: err.message });
+  const message = err.message ?? 'Erro interno do servidor';
+  return response.status(status).json({ error: message });
 });
 
 // ── Start ─────────────────────────────────────────────────────────────────────
