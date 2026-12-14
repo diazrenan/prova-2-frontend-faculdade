@@ -1,28 +1,32 @@
-import "dotenv/config";
-import amqplib from "amqplib";
+﻿import amqplib from 'amqplib';
+import { recordJobDispatched } from './MetricsService.js';
 
-let connection = null;
 let channel = null;
 
-const connect = async () => {
+const getChannel = async () => {
   if (channel) return channel;
 
-  connection = await amqplib.connect(process.env.RABBITMQ_URL);
+  const connection = await amqplib.connect(process.env.RABBITMQ_URL);
   channel = await connection.createChannel();
+
+  connection.on('error', () => { channel = null; });
+  connection.on('close', () => { channel = null; });
+
   return channel;
 };
 
-/**
- * Publishes a JSON payload to a named queue (direct).
- * @param {string} queueName
- * @param {unknown} payload
- */
 const publishToQueue = async (queueName, payload) => {
-  const ch = await connect();
+  const ch = await getChannel();
+
   await ch.assertQueue(queueName, { durable: true });
-  ch.sendToQueue(queueName, Buffer.from(JSON.stringify(payload)), {
-    persistent: true,
-  });
+
+  ch.sendToQueue(
+    queueName,
+    Buffer.from(JSON.stringify(payload)),
+    { persistent: true }
+  );
+
+  recordJobDispatched(queueName);
 };
 
 /**
@@ -32,11 +36,11 @@ const publishToQueue = async (queueName, payload) => {
  * @param {unknown} data
  */
 const publishToExchange = async (exchangeName, eventName, data) => {
-  const ch = await connect();
-  await ch.assertExchange(exchangeName, "fanout", { durable: true });
+  const ch = await getChannel();
+  await ch.assertExchange(exchangeName, 'fanout', { durable: true });
   ch.publish(
     exchangeName,
-    "",
+    '',
     Buffer.from(JSON.stringify({ eventName, data }))
   );
 };

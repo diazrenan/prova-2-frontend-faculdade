@@ -1,48 +1,71 @@
-import React from "react";
+import '../../css/app.css';
+import { logout } from '../api/authApi.js';
+import { clearAuthCookie } from '../utils/cookie.js';
 
-const NAV_LINKS = [
-  { href: "/addresses.html", label: "Endereços" },
-  { href: "/courses.html", label: "Cursos" },
-  { href: "/enrollments.html", label: "Matrículas" },
-  { href: "/search.html", label: "Busca" },
-  { href: "/chat.html", label: "Chat" },
+interface NavLink {
+  href: string;
+  label: string;
+}
+
+const NAV_LINKS: NavLink[] = [
+  { href: '/users.html',       label: 'Usuários' },
+  { href: '/me.html',          label: 'Meu Perfil' },
+  { href: '/picture.html',     label: 'Minha Foto' },
+  { href: '/addresses.html',   label: 'Endereços' },
+  { href: '/courses.html',     label: 'Cursos' },
+  { href: '/enrollments.html', label: 'Matrículas' },
+  { href: '/search.html',      label: 'Buscar' },
+  { href: '/chat.html',        label: 'Chat' },
 ];
 
-const Header: React.FC = () => (
-  <header style={styles.header}>
-    <span style={styles.brand}>📚 ProvaApp</span>
-    <nav style={styles.nav}>
-      {NAV_LINKS.map((link) => (
-        <a key={link.href} href={link.href} style={styles.link}>
-          {link.label}
-        </a>
-      ))}
-    </nav>
-  </header>
-);
+const Header = () => {
+  const handleLogout = async () => {
+    try {
+      await logout();
+    } finally {
+      clearAuthCookie();
+      window.location.href = '/login.html';
+    }
+  };
 
-const styles: Record<string, React.CSSProperties> = {
-  header: {
-    display: "flex",
-    alignItems: "center",
-    justifyContent: "space-between",
-    padding: "12px 24px",
-    background: "#1e293b",
-    color: "#f8fafc",
-  },
-  brand: {
-    fontSize: "1.2rem",
-    fontWeight: 700,
-  },
-  nav: {
-    display: "flex",
-    gap: "16px",
-  },
-  link: {
-    color: "#94a3b8",
-    textDecoration: "none",
-    fontSize: "0.95rem",
-  },
+  const currentPath = window.location.pathname;
+
+  return (
+    <header className="navbar">
+      <div className="container navbar__inner">
+        <a href="/me.html" className="navbar__brand">
+          Faculdade
+        </a>
+
+        <nav aria-label="Navegação principal">
+          <ul className="navbar__links">
+            {NAV_LINKS.map(({ href, label }) => {
+              const isActive = currentPath === href;
+              return (
+                <li key={href}>
+                  <a
+                    href={href}
+                    className={`navbar__link${isActive ? ' navbar__link--active' : ''}`}
+                    aria-current={isActive ? 'page' : undefined}
+                  >
+                    {label}
+                  </a>
+                </li>
+              );
+            })}
+          </ul>
+        </nav>
+
+        <button
+          type="button"
+          className="btn btn--ghost btn--sm"
+          onClick={handleLogout}
+        >
+          Sair
+        </button>
+      </div>
+    </header>
+  );
 };
 
 export default Header;

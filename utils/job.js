@@ -1,31 +1,60 @@
-/**
- * Factory for RabbitMQ job handlers.
- * @param {{ name: string, handle: (payload: unknown) => Promise<void> }} definition
- */
-export const createJob = (definition) => definition;
+import { readdirSync, statSync } from 'fs';
+import { join } from 'path';
+import { pathToFileURL } from 'url';
 
 /**
- * Loads all job modules from app/Jobs.
- * Returns a flat array of job definitions keyed by name.
+ * Valida e retorna um objeto de job.
+ * @param {{ name: string, handle: Function }} param0
+ * @returns {{ name: string, handle: Function }}
  */
-export const loadJobs = async () => {
-  const { readdirSync } = await import("fs");
-  const { join, dirname } = await import("path");
-  const { fileURLToPath } = await import("url");
-
-  const __dirname = dirname(fileURLToPath(import.meta.url));
-  const jobsDir = join(__dirname, "..", "app", "Jobs");
-
-  const files = readdirSync(jobsDir).filter((f) => f.endsWith(".js"));
-  const jobs = {};
-
-  for (const file of files) {
-    const full = join(jobsDir, file);
-    const mod = await import(`file:///${full.replace(/\\/g, "/")}`);
-    if (mod.default && mod.default.name) {
-      jobs[mod.default.name] = mod.default;
-    }
+export const createJob = ({ name, handle }) => {
+  if (typeof name !== 'string' || name.trim() === '') {
+    throw new Error('createJob: "name" deve ser uma string não vazia.');
   }
 
-  return jobs;
+  if (typeof handle !== 'function') {
+    throw new Error('createJob: "handle" deve ser uma função.');
+  }
+
+  return { name, handle };
+};
+
+/**
+ * Varre recursivamente dirPath, importa todos os .js encontrados
+ * e retorna um Map<string, { name: string, handle: Function }> indexado por job.name.
+ * @param {string} dirPath
+ * @returns {Promise<Map<string, { name: string, handle: Function }>>}
+ */
+export const loadJobs = async (dirPath) => {
+  const entries = readdirSync(dirPath);
+  const map = new Map();
+
+  for (const entry of entries) {
+    const fullPath = join(dirPath, entry);
+    const isDirectory = statSync(fullPath).isDirectory();
+
+    if (isDirectory) {
+      const nested = await loadJobs(fullPath);
+      for (const [key, value] of nested) {
+        map.set(key, value);
+      }
+      continue;
+    }
+
+    if (!entry.endsWith('.js')) {
+      continue;
+    }
+
+    const module = await import(pathToFileURL(fullPath).href);
+    const job = module.default ?? module;
+
+    if (typeof job?.name !== 'string' || typeof job?.handle !== 'function') {
+      continue;
+    }
+
+    const validated = createJob({ name: job.name, handle: job.handle });
+    map.set(validated.name, validated);
+  }
+
+  return map;
 };

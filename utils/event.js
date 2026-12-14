@@ -1,47 +1,57 @@
-/**
- * Factory for Socket.IO event handlers.
- * @param {{ name: string, handle: (payload: unknown, context: unknown) => Promise<void> }} definition
- */
-export const createEvent = (definition) => definition;
+import { readdirSync, statSync } from 'fs';
+import { join } from 'path';
+import { pathToFileURL } from 'url';
 
 /**
- * Loads all event modules from app/Events recursively.
- * Returns a flat array of event definitions.
+ * Valida e retorna um objeto de evento.
+ * @param {{ name: string, handle: Function }} param0
+ * @returns {{ name: string, handle: Function }}
  */
-export const loadEvents = async () => {
-  const { readdirSync, statSync } = await import("fs");
-  const { join, dirname } = await import("path");
-  const { fileURLToPath } = await import("url");
-
-  const __dirname = dirname(fileURLToPath(import.meta.url));
-  const eventsDir = join(__dirname, "..", "app", "Events");
-
-  const collect = (dir) => {
-    const entries = readdirSync(dir);
-    const files = [];
-    for (const entry of entries) {
-      const full = join(dir, entry);
-      const isDir = statSync(full).isDirectory();
-      if (isDir) {
-        files.push(...collect(full));
-        continue;
-      }
-      if (entry.endsWith(".js")) {
-        files.push(full);
-      }
-    }
-    return files;
-  };
-
-  const files = collect(eventsDir);
-  const events = [];
-
-  for (const file of files) {
-    const mod = await import(`file:///${file.replace(/\\/g, "/")}`);
-    if (mod.default) {
-      events.push(mod.default);
-    }
+export const createEvent = ({ name, handle }) => {
+  if (typeof name !== 'string' || name.trim() === '') {
+    throw new Error('createEvent: "name" deve ser uma string não vazia.');
   }
 
-  return events;
+  if (typeof handle !== 'function') {
+    throw new Error('createEvent: "handle" deve ser uma função.');
+  }
+
+  return { name, handle };
+};
+
+/**
+ * Varre recursivamente dirPath, importa todos os .js encontrados
+ * e retorna um array de { name, handle } válidos.
+ * @param {string} dirPath
+ * @returns {Promise<Array<{ name: string, handle: Function }>>}
+ */
+export const loadEvents = async (dirPath) => {
+  const entries = readdirSync(dirPath);
+  const results = [];
+
+  for (const entry of entries) {
+    const fullPath = join(dirPath, entry);
+    const isDirectory = statSync(fullPath).isDirectory();
+
+    if (isDirectory) {
+      const nested = await loadEvents(fullPath);
+      results.push(...nested);
+      continue;
+    }
+
+    if (!entry.endsWith('.js')) {
+      continue;
+    }
+
+    const module = await import(pathToFileURL(fullPath).href);
+    const event = module.default ?? module;
+
+    if (typeof event?.name !== 'string' || typeof event?.handle !== 'function') {
+      continue;
+    }
+
+    results.push(createEvent({ name: event.name, handle: event.handle }));
+  }
+
+  return results;
 };

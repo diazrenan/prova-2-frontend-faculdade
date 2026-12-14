@@ -1,65 +1,20 @@
-import "dotenv/config";
-import { Sequelize, DataTypes } from "sequelize";
+import sequelize from './database.js';
+import User from './User.js';
+import Address from './Address.js';
+import Course from './Course.js';
+import UserCourse from './UserCourse.js';
+import Message from './Message.js';
 
-const sequelize = new Sequelize(
-  process.env.DB_NAME,
-  process.env.DB_USER,
-  process.env.DB_PASS,
-  {
-    host: process.env.DB_HOST,
-    port: Number(process.env.DB_PORT ?? 5432),
-    dialect: "postgres",
-    logging: false,
-  }
-);
+// User 1:N Address
+User.hasMany(Address, { foreignKey: 'id_user', as: 'addresses' });
+Address.belongsTo(User, { foreignKey: 'id_user', as: 'user' });
 
-// ─── User ────────────────────────────────────────────────────────────────────
-const User = sequelize.define("User", {
-  id: { type: DataTypes.INTEGER, primaryKey: true, autoIncrement: true },
-  name: { type: DataTypes.STRING, allowNull: false },
-  email: { type: DataTypes.STRING, allowNull: false, unique: true },
-  password: { type: DataTypes.STRING, allowNull: false },
-});
+// User N:N Course via UserCourse
+User.belongsToMany(Course, { through: UserCourse, foreignKey: 'user_id', otherKey: 'course_id', as: 'courses' });
+Course.belongsToMany(User, { through: UserCourse, foreignKey: 'course_id', otherKey: 'user_id', as: 'users' });
 
-// ─── Address ─────────────────────────────────────────────────────────────────
-const Address = sequelize.define("Address", {
-  id: { type: DataTypes.INTEGER, primaryKey: true, autoIncrement: true },
-  user_id: { type: DataTypes.INTEGER, allowNull: false },
-  street: { type: DataTypes.STRING, allowNull: false },
-  city: { type: DataTypes.STRING, allowNull: false },
-  state: { type: DataTypes.STRING, allowNull: false },
-  zip: { type: DataTypes.STRING, allowNull: false },
-});
-
-// ─── Course ───────────────────────────────────────────────────────────────────
-const Course = sequelize.define("Course", {
-  id: { type: DataTypes.INTEGER, primaryKey: true, autoIncrement: true },
-  name: { type: DataTypes.STRING, allowNull: false },
-  description: { type: DataTypes.TEXT },
-});
-
-// ─── UserCourse (pivot N×N) ───────────────────────────────────────────────────
-const UserCourse = sequelize.define("UserCourse", {
-  user_id: { type: DataTypes.INTEGER, allowNull: false },
-  course_id: { type: DataTypes.INTEGER, allowNull: false },
-});
-
-// ─── Message ──────────────────────────────────────────────────────────────────
-const Message = sequelize.define("Message", {
-  id: { type: DataTypes.INTEGER, primaryKey: true, autoIncrement: true },
-  course_id: { type: DataTypes.INTEGER, allowNull: false },
-  user_id: { type: DataTypes.INTEGER, allowNull: false },
-  text: { type: DataTypes.TEXT, allowNull: false },
-});
-
-// ─── Associations ─────────────────────────────────────────────────────────────
-User.hasMany(Address, { foreignKey: "user_id" });
-Address.belongsTo(User, { foreignKey: "user_id" });
-
-User.belongsToMany(Course, { through: UserCourse, foreignKey: "user_id" });
-Course.belongsToMany(User, { through: UserCourse, foreignKey: "course_id" });
-
-Message.belongsTo(User, { foreignKey: "user_id" });
-Message.belongsTo(Course, { foreignKey: "course_id" });
+// Message N:1 User e N:1 Course
+Message.belongsTo(User, { foreignKey: 'user_id', as: 'user' });
+Message.belongsTo(Course, { foreignKey: 'course_id', as: 'course' });
 
 export { sequelize, User, Address, Course, UserCourse, Message };
