@@ -1,4 +1,5 @@
 ﻿import { Client } from '@elastic/elasticsearch';
+import { User } from '../Models/index.js';
 
 const client = new Client({ node: process.env.ELASTICSEARCH_URL });
 
@@ -32,10 +33,6 @@ const searchUsers = async (query, page = 1, limit = 10) => {
 
   return { page, limit, total, next, data };
 };
-
-export { searchUsers };
-
-import { User } from '../Models/index.js';
 
 /**
  * Fetches a user from Postgres and indexes it in Elasticsearch.
